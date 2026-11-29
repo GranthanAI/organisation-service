@@ -12,6 +12,7 @@ from app.clients.kafka_consumer import KafkaEventConsumer
 from app.clients.kafka_producer import KafkaEventProducer
 from app.core.clock import system_clock
 from app.core.logging import logger
+from app.core.sentry import capture_consumer_error
 from app.db.postgres import get_engine
 from app.db.session import get_session_factory
 from app.events import topics
@@ -38,6 +39,7 @@ async def supervise(name: str, run: Run, stop: asyncio.Event, restart_delay: flo
             raise
         except Exception as exc:
             logger.error("worker crashed, restarting", worker=name, error=type(exc).__name__, exc_info=exc)
+            capture_consumer_error(exc, ("worker", name, type(exc).__name__, str(exc)[:80]))   # a crash loop reports once
         finally:
             WORKER_UP.labels(worker=name).set(0)
         if await sleep_or_stop(stop, restart_delay):

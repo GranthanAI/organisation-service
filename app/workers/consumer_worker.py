@@ -26,6 +26,7 @@ from app.clients.kafka_producer import EventProducer
 from app.core.clock import Clock, system_clock
 from app.core.config import settings
 from app.core.logging import logger
+from app.core.sentry import capture_consumer_error
 from app.events import topics
 from app.events.schemas import (
     EmailVerifiedPayload,
@@ -91,6 +92,7 @@ class ConsumerWorker:
                 await self._dispatch(msg)
                 break
             except Exception as exc:
+                capture_consumer_error(exc, (msg.topic, msg.partition, msg.offset))   # once per event: retries and the DLQ share the key
                 if not is_retryable(exc):
                     await self._dead_letter(msg, exc, attempts)
                     break

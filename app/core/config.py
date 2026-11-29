@@ -25,6 +25,10 @@ class Settings(BaseSettings):
 
     # --- Service ---
     ENVIRONMENT: str = "development"
+    # Error reporting: nothing is sent without a DSN. SENTRY_ENVIRONMENT defaults to ENVIRONMENT; SENTRY_RELEASE is the git sha.
+    SENTRY_DSN: str = ""
+    SENTRY_ENVIRONMENT: str = ""
+    SENTRY_RELEASE: str = ""
     DEBUG: bool = True
     SERVICE_PORT: int = 8010
     # Confirm the host port against ../docker-compose.yml (5433 maps onto the shared graphgpt-postgres).

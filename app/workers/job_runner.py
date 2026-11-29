@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import Clock, system_clock
 from app.core.config import settings
 from app.core.logging import logger
+from app.core.sentry import capture_consumer_error
 from app.db.session import unit_of_work
 from app.models.job import Job
 from app.repositories.job_repository import JobRepository
@@ -75,6 +76,7 @@ class JobRunner:
             await self._defer(job_id, deferred.run_at)
         except Exception as exc:
             logger.warning("job failed", job_id=str(job_id), kind=kind, error=type(exc).__name__)
+            capture_consumer_error(exc, ("job", str(job_id)))   # once per job, not once per attempt
             await self._record_failure(job_id, exc)
 
     async def _defer(self, job_id, run_at) -> None:
