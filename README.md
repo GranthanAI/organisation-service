@@ -39,6 +39,23 @@ make test FILE=tests/unit/test_config.py
 Load scripts (run in the background against `make dev`; they are not pytest tests): `python -m tests.load.seat_race`,
 `python -m tests.load.internal_latency`, `python -m tests.load.csv_under_load`, `python -m tests.load.measure_q1`.
 
+## First-time setup in a container
+
+Run once on a new server, in this order, before starting the service. All three are safe to run again; run the second one
+after every upgrade that adds a migration.
+
+```
+docker build -t organisation-service .
+docker run --rm --env-file organisation.env organisation-service python -m scripts.create_db
+docker run --rm --env-file organisation.env organisation-service alembic upgrade head
+docker run --rm --env-file organisation.env organisation-service python -m scripts.create_topics
+```
+
+`organisation.env` is the same environment the service itself runs with (not committed): each command loads the app
+settings, so in production every "must be set" entry under [Settings](#settings) is needed. Add `--network <name>` if
+Postgres or Kafka is only reachable on a Docker network. `create_topics` takes `--partitions` (default 3) and
+`--replication-factor` (default 1).
+
 ## Ports
 
 | Service | Address |
