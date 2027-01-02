@@ -15,6 +15,7 @@ from app.models.invite import Invite
 from app.models.job import Job
 from app.models.membership import Membership
 from app.models.outbox import OutboxEvent
+from app.repositories.known_user_repository import KnownUserRepository
 from app.security.tokens import invite_token, invite_token_hash
 from tests.support.factories import NOW, ensure_known
 from tests.support.tokens import bearer, make_token
@@ -315,6 +316,19 @@ async def test_a_domain_restricted_link_admits_only_a_verified_domain(api):
     member_id, member = await user(api, "Student@AMITY.edu")
     assert (await accept(api, token, member)).status_code == 200
     assert [m for m in await rows(api, Membership) if m.user_id == member_id][0].source == "link"
+
+
+async def test_a_domain_restricted_link_needs_a_verified_email_when_required(api, monkeypatch):
+    monkeypatch.setattr(settings, "REQUIRE_VERIFIED_EMAIL", True)
+    world = await api.seed_org()
+    await verify_domain(api, world, "amity.edu")
+    token = token_of((await make_link(api, world, who=world.owner, domain_restricted=True))["url"])
+    member_id, member = await user(api, "student@amity.edu")
+    refused = await accept(api, token, member)
+    assert refused.status_code == 403 and refused.json()["code"] == "INVITE_EMAIL_MISMATCH"
+    async with unit_of_work(api.sf) as s:
+        await KnownUserRepository(s).set_email_verified(member_id, "student@amity.edu", NOW)
+    assert (await accept(api, token, member)).status_code == 200
 
 
 async def test_an_unrestricted_link_ignores_domains(api):

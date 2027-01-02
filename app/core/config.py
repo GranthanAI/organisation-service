@@ -4,7 +4,7 @@ In production the service refuses to start with a development default or an empt
 Secret VALUES are never put in the error message.
 """
 
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Development defaults that must never reach production.
@@ -96,6 +96,11 @@ class Settings(BaseSettings):
     PILOT_DAYS: int = 30
     SEAT_SOURCE: str = "staff"             # staff | billing
 
+    # --- Email ownership ---
+    # Only people whose email auth-service has verified may become owner straight away or use a domain-restricted link.
+    # Empty = required in production only (without it, anyone can sign up with an address that is not theirs).
+    REQUIRE_VERIFIED_EMAIL: bool | None = None
+
     # --- Domains ---
     DOMAIN_AUTO_JOIN_ENABLED: bool = False
     DNS_NAMESERVERS: str = ""              # comma-separated resolvers for domain verification, e.g. "1.1.1.1,8.8.8.8"; empty = the system resolver
@@ -103,6 +108,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.ENVIRONMENT.strip().lower() in ("production", "prod")
+
+    @field_validator("REQUIRE_VERIFIED_EMAIL", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @property
+    def verified_email_required(self) -> bool:
+        return self.is_production if self.REQUIRE_VERIFIED_EMAIL is None else self.REQUIRE_VERIFIED_EMAIL
 
     def _production_problems(self) -> list[str]:
         """Everything wrong with this configuration for production. Empty list = fine. Never includes secret values."""

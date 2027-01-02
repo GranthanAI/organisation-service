@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.api.deps import get_clock, get_db_session, get_redis_client, get_session_factory_dep
 from app.core.clock import FixedClock
+from app.core.config import settings
 from app.db.session import unit_of_work
 from app.main import app
 from app.models.audit_log import AuditLog
@@ -166,6 +167,16 @@ async def test_an_unknown_owner_gets_an_open_invite_and_the_response_has_no_toke
     assert "accept_url" not in event.payload and "join/" not in str(event.payload)
     (send,) = [j for j in await all_rows(session_factory, Job) if j.kind == "invite.send"]
     assert send.payload == {"invite_id": str(invite.id), "token_version": 1}
+
+
+async def test_an_unverified_known_owner_is_invited_when_verification_is_required(env, session_factory, staff, monkeypatch):
+    monkeypatch.setattr(settings, "REQUIRE_VERIFIED_EMAIL", True)
+    await known_owner(session_factory)
+    r = await post(env, PREFIX, body(), staff)
+    assert r.status_code == 201 and r.json()["owner_invite_pending"] is True
+    async with session_factory() as s:
+        assert (await s.execute(select(Membership))).scalars().all() == []
+        assert (await s.execute(select(Invite))).scalar_one().role == "owner"
 
 
 async def test_a_deleted_known_user_is_not_the_owner_either(env, session_factory, staff):

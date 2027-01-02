@@ -176,10 +176,13 @@ async def create_org(
         {"name": name, "type": org_type.value, "pilot": pilot, "owner_email": owner_email, "slug": org.slug},
         reason, org_id=org.id, staff=True, clock=clock)
 
-    # the owner: join now if we know them, otherwise leave an open owner invite (nothing is sent before Phase 7)
+    # the owner: join now if we know them, otherwise leave an open owner invite (nothing is sent before Phase 7).
+    # An unverified address proves nothing, so its account gets the emailed invite too: only the mailbox's owner can accept.
     known = await KnownUserRepository(session).get_by_email(owner_email)
     owner_joined = owner_invite_pending = False
-    if known is not None and known.deleted_at is None:
+    trusted = known is not None and known.deleted_at is None and (
+        known.email_verified_at is not None or not settings.verified_email_required)
+    if trusted:
         await join_service.join(session, org.id, known.user_id, JoinSource.STAFF, Role.OWNER, actor=actor, staff=True,
                                 clock=clock)
         owner_joined = True

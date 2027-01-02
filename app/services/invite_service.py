@@ -313,6 +313,10 @@ async def _accept_link(session: AsyncSession, user: CurrentUser, link: Invite, b
     if error is not None:
         raise error
     if link.domain_restricted:
+        if settings.verified_email_required:
+            known = await KnownUserRepository(session).get(user.id)
+            if known is None or known.email_verified_at is None:
+                raise InviteEmailMismatch("Verify your email address first: this link is only for people from the organisation")
         # the SAME matching rule as auto-join: a verified domain of this org, exact or through include_subdomains
         owner = await DomainRepository(session).find_verified_owner(domain_rules.email_domain(user.email))
         if owner is None or owner[0] != link.org_id:
